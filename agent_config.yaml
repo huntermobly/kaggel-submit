@@ -1,0 +1,85 @@
+ps_id: "qdrant-smart-router-agent"
+
+entry:
+  type: "python"
+  class: "agent.router:SmartRouterAgent"
+  method: "run"
+  arguments:
+    docs.notes: "notes"
+    question.text: "text"
+
+input:
+  schema:
+    type: "object"
+    required: ["notes", "text"]
+    properties:
+      notes:
+        type: "string"
+      text:
+        type: "string"
+  mapping:
+    docs.notes: "notes"
+    question.text: "text"
+
+output:
+  schema:
+    type: "object"
+    required: ["status", "answer", "route", "trajectory"]
+    properties:
+      status:
+        type: "string"
+        enum: ["ok", "error"]
+      answer:
+        type: "string"
+        maxLength: 1200
+      route:
+        type: "string"
+        enum: ["search", "direct", "not_found"]
+      trajectory:
+        type: "array"
+        items:
+          type: "object"
+          required: ["name"]
+          properties:
+            name:
+              type: "string"
+      source_ids:
+        type: "array"
+        maxItems: 1
+        items:
+          type: "string"
+  mapping:
+    report.text: "$.answer"
+    agent.route: "$.route"
+    run.status: "$.status"
+  tool_trace: "$.trajectory"
+
+normalizers:
+  run.status:
+    type: "enum_map"
+    values:
+      ok: "complete"
+      error: "failed"
+
+tools:
+  - capability: "qdrant.upsert"
+    function: "agent.tools:qdrant_upsert"
+    arguments:
+      docs.notes: "text"
+  - capability: "qdrant.search"
+    function: "agent.tools:qdrant_search"
+    arguments:
+      docs.notes: "text"
+      question.text: "query"
+
+requirements:
+  frameworks: []
+  llm:
+    provider: "google"
+    model: "models/gemini-3.5-flash-lite"
+    import: "google.genai"
+    call: "agent.llm.generate_excerpt"
+  vector_store:
+    name: "qdrant"
+    import: "qdrant_client"
+    call: "qdrant_client.QdrantClient.query_points"
